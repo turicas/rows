@@ -936,12 +936,14 @@ class RectsBoundariesAlgorithm(ExtractionAlgorithm):
 
 
 def algorithms():
+    """Return the available table extraction algorithms, by name."""
     from rows.utils import subclasses
 
     return {Class.name: Class for Class in subclasses(ExtractionAlgorithm)}
 
 
 def get_algorithm(algorithm):
+    """Return the table extraction algorithm for the given name."""
     available_algorithms = algorithms()
 
     if isinstance(algorithm, TEXT_TYPE):
@@ -961,12 +963,14 @@ def get_algorithm(algorithm):
 
 
 def backends():
+    """Return the available PDF backends, by name."""
     from rows.utils import subclasses
 
     return {Class.name: Class for Class in subclasses(PDFBackend)}
 
 
 def get_backend(backend):
+    """Return the PDF backend for the given name."""
     available_backends = backends()
 
     if isinstance(backend, TEXT_TYPE):
@@ -1036,6 +1040,7 @@ def import_from_pdf(
     *args,
     **kwargs
 ):
+    """Return a rows.Table created from an imported PDF file."""
     from rows.plugins.utils import create_table, is_binary_file, is_fobj
 
     if is_fobj(filename_or_fobj) and not is_binary_file(filename_or_fobj):
