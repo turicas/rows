@@ -270,6 +270,7 @@ def get_source(connection_or_uri):
 def import_from_postgresql(
     connection_or_uri, table_name="table1", query=None, query_args=None, close_connection=None, *args, **kwargs
 ):
+        """Return a rows.Table created from a PostgreSQL table or query result."""
     from itertools import chain
 
     from rows.plugins.utils import create_table, valid_table_name
@@ -310,6 +311,7 @@ def export_to_postgresql(
     *args,
     **kwargs
 ):
+    """Export the rows.Table to a PostgreSQL table and return the connection and table name."""
     from rows import fields
     from rows.plugins.utils import ipartition, prepare_to_export, valid_table_name
 
