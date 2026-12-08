@@ -13,6 +13,7 @@
 from __future__ import unicode_literals
 
 import datetime
+import io
 import tempfile
 import time
 import unittest
@@ -79,6 +80,37 @@ class PluginXlsTestCase(utils.RowsTestMixIn, unittest.TestCase):
             rows.import_from_xls(fobj)
             call_args = mocked_create_table.call_args_list[1]
             self.assert_create_table_data(call_args, expected_meta=self.expected_meta)
+
+    def test_import_from_xls_memory(self):
+        with open(self.filename, "rb") as fobj:
+            contents = fobj.read()
+        for named in (False, True):
+            fobj = io.BytesIO(contents)
+            if named:
+                fobj.name = "not-a-file.xls"
+            table = rows.import_from_xls(fobj)
+            self.assert_table_equal(table, rows.import_from_xls(self.filename))
+            assert table.meta["source"].fobj is fobj
+            assert not fobj.closed
+            fobj.close()
+
+    def test_import_from_xls_keeps_file_open(self):
+        with open(self.filename, "rb") as fobj:
+            table = rows.import_from_xls(fobj)
+            self.assert_table_equal(table, rows.import_from_xls(self.filename))
+            assert not fobj.closed
+
+    def test_sheet_names_memory(self):
+        with open(self.filename, "rb") as fobj:
+            contents = fobj.read()
+        with io.BytesIO(contents) as fobj:
+            assert rows.plugins.xls.sheet_names(fobj) == ["Sheet1"]
+            assert not fobj.closed
+
+    def test_sheet_names_keeps_file_open(self):
+        with open(self.filename, "rb") as fobj:
+            assert rows.plugins.xls.sheet_names(fobj) == ["Sheet1"]
+            assert not fobj.closed
 
     def test_export_to_xls_filename(self):
         # TODO: may test file contents
