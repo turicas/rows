@@ -93,6 +93,18 @@ def transform(fields, function, *tables):
 
 
 def transpose(table, fields_column, *args, **kwargs):
+    """
+    Return a transposed copy of `table`.
+
+    The values in the `fields_column` field become the field names
+    of the new table, and each of the remaining fields of `table`
+    becomes one row of the new table, in its original order. So a
+    table with a key field and two value fields becomes a table
+    with one field per input row and two rows.
+
+    Any extra positional or keyword arguments are passed on to
+    `rows.plugins.utils.create_table`, which builds the result.
+    """
     from rows.plugins.utils import create_table
 
     field_names = []
