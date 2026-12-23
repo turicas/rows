@@ -116,14 +116,15 @@ def next_month(date, semantic=True):
     if semantic:
         # "Semantically" add one month to the date (even if it means the
         # difference between current date and next is not 30-31 days).
-        # Works differently from `last_month`: will use .
+        # Preserve month ends and clamp dates missing from shorter months.
         year = date.year if date.month < 12 else date.year + 1
         month = date.month + 1 if date.month < 12 else 1
         day = date.day
 
         last_day_this_month = LAST_DAY[date.month] if not isleap(date.year) else LAST_DAY_LEAP[date.month]
-        if date.day == last_day_this_month:
-            day = LAST_DAY[month] if not isleap(year) else LAST_DAY_LEAP[month]
+        last_day_next_month = LAST_DAY[month] if not isleap(year) else LAST_DAY_LEAP[month]
+        if day == last_day_this_month or day > last_day_next_month:
+            day = last_day_next_month
 
         return datetime.date(year=year, month=month, day=day)
 
