@@ -28,6 +28,7 @@ LAST_DAY_LEAP = (None, 31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)  # noqa
 
 
 def today():
+    """Return the current local date, without the time of day."""
     return datetime.datetime.now().date()
 
 
@@ -205,6 +206,13 @@ def date_range(start, stop, step="daily"):
 
 
 def last_date(date, interval="daily"):
+    """Return the date one interval before `date`.
+
+    `interval` is one of "daily", "weekly", "monthly" or "yearly"
+    (the default is "daily"), selecting `last_day`, `last_week`,
+    `last_month` or `last_year` respectively. An unknown interval
+    raises `ValueError` listing the valid intervals.
+    """
     last_func, _ = DATE_INTERVALS.get(interval, (None, None))
     if last_func is None:
         raise ValueError("internal not in: {}".format(", ".join(DATE_INTERVALS.keys())))
@@ -213,6 +221,13 @@ def last_date(date, interval="daily"):
 
 
 def next_date(date, interval="daily"):
+    """Return the date one interval after `date`.
+
+    `interval` is one of "daily", "weekly", "monthly" or "yearly"
+    (the default is "daily"), selecting `next_day`, `next_week`,
+    `next_month` or `next_year` respectively. An unknown interval
+    raises `ValueError` listing the valid intervals.
+    """
     _, next_func = DATE_INTERVALS.get(interval, (None, None))
     if next_func is None:
         raise ValueError("internal not in: {}".format(", ".join(DATE_INTERVALS.keys())))
