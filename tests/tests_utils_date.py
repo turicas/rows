@@ -52,6 +52,23 @@ def test_next_month():
     assert next_month(datetime.date(2020, 1, 31), semantic=False) == datetime.date(2020, 3, 2)
 
 
+def test_next_month_clamps_missing_days():
+    assert next_month(datetime.date(2021, 1, 29)) == datetime.date(2021, 2, 28)
+    assert next_month(datetime.date(2020, 1, 30)) == datetime.date(2020, 2, 29)
+    assert next_month(datetime.date(2020, 2, 29)) == datetime.date(2020, 3, 31)
+    assert next_month(datetime.date(2020, 1, 30), semantic=False) == datetime.date(2020, 3, 1)
+
+
+def test_monthly_range_through_february():
+    start = datetime.date(2021, 1, 30)
+    stop = datetime.date(2021, 4, 1)
+    assert list(date_range(start, stop, step="monthly")) == [
+        start,
+        datetime.date(2021, 2, 28),
+        datetime.date(2021, 3, 31),
+    ]
+
+
 def test_last_year():
     assert next_year(datetime.date(2020, 2, 28)) == datetime.date(2021, 2, 28)
     assert next_year(datetime.date(2016, 2, 29)) == datetime.date(2017, 3, 1)
