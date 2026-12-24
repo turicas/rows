@@ -19,6 +19,13 @@ from rows.fields import make_header, make_unique_name, slug  # noqa
 
 
 def ipartition(iterable, partition_size):
+    """Yield lists of at most `partition_size` items from `iterable`.
+
+    The iterable is consumed lazily, one partition at a time, so this
+    works on generators and other one-shot iterators; the final
+    partition holds the remaining items and may be shorter. An empty
+    iterable yields nothing.
+    """
     from rows.compat import PYTHON_VERSION
 
     if PYTHON_VERSION < (3, 0, 0):
@@ -182,6 +189,14 @@ def create_table(
 
 
 def prepare_to_export(table, export_fields=None, *args, **kwargs):
+    """Yield the header and rows of `table` ready for a plugin to write.
+
+    The first row yielded is the tuple of field names to export: all of
+    the table's fields when `export_fields` is None, otherwise the given
+    names slugged the same way field names are. Raises `ValueError` if
+    `table` is not a `rows.Table` or if any requested field is not in
+    the table. Values are yielded as stored, without serialization.
+    """
     from rows.table import Table
 
     # TODO: optimize for more used cases (export_fields=None)
@@ -207,6 +222,13 @@ def prepare_to_export(table, export_fields=None, *args, **kwargs):
 
 
 def serialize(table, *args, **kwargs):
+    """Yield the header and serialized rows of `table` for export.
+
+    Like :func:`prepare_to_export`, the first row yielded is the tuple
+    of exported field names; each following row is a list with every
+    value passed through its field type's ``serialize`` method, so the
+    result is ready to hand to a text-based writer.
+    """
     prepared_table = prepare_to_export(table, *args, **kwargs)
 
     field_names = next(prepared_table)
@@ -218,6 +240,13 @@ def serialize(table, *args, **kwargs):
 
 
 def is_binary_file(fobj):
+    """Return True if `fobj` appears to be open in binary mode.
+
+    ``io.BytesIO`` instances and ``gzip.GzipFile`` objects (whose
+    ``mode`` is an integer) count as binary; otherwise the check looks
+    for ``"b"`` in the object's ``mode`` attribute, and objects without
+    a ``mode`` are treated as text.
+    """
     from gzip import GzipFile
     from io import BytesIO
 
@@ -234,6 +263,12 @@ def is_binary_file(fobj):
 
 
 def is_fobj(obj):
+    """Return True if `obj` looks like an open file object.
+
+    Strings, bytes and ``pathlib.Path`` instances are filenames, not
+    file objects, so they return False even though they may be
+    readable; anything else with a ``read`` attribute returns True.
+    """
     from pathlib import Path
 
     from rows.compat import BINARY_TYPE, TEXT_TYPE
