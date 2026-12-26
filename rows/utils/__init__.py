@@ -307,6 +307,16 @@ def extension_by_source(source, mime_type):
 
 
 def normalize_mime_type(mime_type, mime_name, file_extension):
+    """Return a more specific MIME type than the one detected, if possible.
+
+    All three arguments are lower-cased first (``None`` becomes
+    ``""``). A generic ``text/plain`` is refined using the file
+    extension, and a generic ``application/octet-stream`` using the
+    detected ``mime_name`` (e.g. OOXML or Parquet data); otherwise a
+    known file extension wins over the detected type. If none of
+    these apply, ``mime_type`` is returned unchanged (possibly
+    ``""``).
+    """
 
     file_extension = file_extension.lower() if file_extension else ""
     mime_name = mime_name.lower() if mime_name else ""
@@ -384,6 +394,18 @@ def _try_to_import_charset_normalizer():
 
 
 def detect_local_source(path, content, mime_type=None, encoding=None):
+    """Build a ``Source`` for a local file from its name and a content sample.
+
+    A trailing compressed extension (e.g. ``.csv.gz``) sets
+    ``compressed`` and the inner extension is used for plugin
+    detection. When the optional file-magic library is available its
+    content detection supplies the MIME type/name and encoding;
+    otherwise the MIME type is guessed from the filename. A missing
+    encoding is then detected from the content via
+    charset-normalizer, falling back to chardet, and a ``"binary"``
+    result is normalised to ``None``. ``plugin_name`` is ``None``
+    when no plugin matches the resolved MIME type.
+    """
     import os
 
     magic = _try_to_import_file_magic()
@@ -431,6 +453,13 @@ def detect_local_source(path, content, mime_type=None, encoding=None):
 
 
 def local_file(path, sample_size=1048576):
+    """Return a ``Source`` describing the local file at ``path``.
+
+    Only the first ``sample_size`` bytes are read (decompressed first
+    when the extension is a known compressed one) and used to detect
+    the plugin and encoding; the file itself is left in place
+    (``should_delete=False``) and marked as a local file.
+    """
     # TODO: may change sample_size
     if path.split(".")[-1].lower() in COMPRESSED_EXTENSIONS:
         compressed = True
