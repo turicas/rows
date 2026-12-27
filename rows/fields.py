@@ -526,6 +526,13 @@ class JSONField(Field):
 
 
 def as_string(value, encoding=None):
+    """Return `value` as text.
+
+    Text is returned unchanged and any other non-binary value is
+    converted with `str()` (so `None` becomes `"None"`). Binary
+    values are only decoded when `encoding` is given; without it
+    they raise `ValueError` instead of being guessed at.
+    """
     if isinstance(value, BINARY_TYPE):
         if encoding is None:
             raise ValueError("Binary is not supported")
@@ -537,6 +544,15 @@ def as_string(value, encoding=None):
 
 
 def is_null(value):
+    """Return whether `value` represents a missing value.
+
+    `None`, empty or whitespace-only text, and the case-insensitive
+    tokens in `NULL` (`"-"`, `"null"`, `"none"`, `"nil"`, `"n/a"`,
+    `"na"`, after stripping) count as null. Binary values are
+    compared against the byte tokens in `NULL_BYTES` without being
+    decoded. Other values are stringified first, so `0` and `False`
+    are not null.
+    """
     if value is None:
         return True
     elif type(value) is BINARY_TYPE:
@@ -548,6 +564,14 @@ def is_null(value):
 
 
 def unique_values(values):
+    """Return the non-null values in `values`, duplicates removed.
+
+    First occurrences are kept, in order, and values that `is_null`
+    accepts (such as `None` or `"null"`) are dropped, while falsy
+    but real values such as `0` are kept. Membership is tested with
+    `in` on a list, so unhashable values work and equality decides
+    duplicates (for example `True` and `1` are the same value here).
+    """
     result = []
     for value in values:
         if not is_null(value) and value not in result:
@@ -600,6 +624,14 @@ def slug(text, separator="_", permitted_chars=SLUG_CHARS):
 
 
 def camel_to_snake(value):
+    """Convert a CamelCase name to snake_case, or `""` if blank.
+
+    Underscores are inserted at case boundaries (including before
+    the last capital of an acronym run, so `"HTTPResponse"` becomes
+    `"http_response"`) and the result is passed through `slug`, so
+    it is lowercased, accents and non-permitted characters are
+    removed, and runs of separators collapse to one underscore.
+    """
     value = TEXT_TYPE(value or "").strip()
     if not value:
         return ""
