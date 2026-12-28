@@ -662,9 +662,19 @@ def query(
 ):
     import io
     import sqlite3
+    from contextlib import contextmanager
 
     import rows
     from rows.utils import detect_source, export_to_uri, import_from_source
+
+    @contextmanager
+    def input_locale_context():
+        # Streamed rows are deserialized when exported to SQLite.
+        if input_locale is None:
+            yield
+        else:
+            with rows.locale_context(input_locale):
+                yield
 
     # TODO: support multiple input options
     # TODO: detect input_encoding for all sources
@@ -683,33 +693,15 @@ def query(
             # Optimization: query the db directly
             result = import_from_source(source, input_encoding, query=query, samples=samples, mode="stream")
         else:
-            if input_locale is not None:
-                with rows.locale_context(input_locale):
-                    table = import_from_source(source, input_encoding, samples=samples, mode="stream")
-            else:
+            with input_locale_context():
                 table = import_from_source(source, input_encoding, samples=samples, mode="stream")
-
-            sqlite_connection = sqlite3.Connection(":memory:")
-            rows.export_to_sqlite(table, sqlite_connection, table_name="table1")
+                sqlite_connection = sqlite3.Connection(":memory:")
+                rows.export_to_sqlite(table, sqlite_connection, table_name="table1")
             result = rows.import_from_sqlite(sqlite_connection, query=query, samples=samples, mode="stream")
 
     else:
         # TODO: if all sources are SQLite we can also optimize the import
-        if input_locale is not None:
-            with rows.locale_context(input_locale):
-                tables = [
-                    _import_table(
-                        source,
-                        encoding=input_encoding,
-                        verify_ssl=verify_ssl,
-                        timeout=timeout,
-                        samples=samples,
-                        mode="stream",
-                        progress=progress,
-                    )
-                    for source in sources
-                ]
-        else:
+        with input_locale_context():
             tables = [
                 _import_table(
                     source,
@@ -723,9 +715,9 @@ def query(
                 for source in sources
             ]
 
-        sqlite_connection = sqlite3.Connection(":memory:")
-        for index, table in enumerate(tables, start=1):
-            rows.export_to_sqlite(table, sqlite_connection, table_name="table{}".format(index))
+            sqlite_connection = sqlite3.Connection(":memory:")
+            for index, table in enumerate(tables, start=1):
+                rows.export_to_sqlite(table, sqlite_connection, table_name="table{}".format(index))
 
         result = rows.import_from_sqlite(sqlite_connection, query=query)
 

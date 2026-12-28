@@ -15,6 +15,7 @@ from __future__ import unicode_literals
 import csv
 import io
 import os
+import platform
 from pathlib import Path
 from textwrap import dedent
 
@@ -272,6 +273,24 @@ def test_query_where_clause(runner, sample_csv):
     """
     ).strip()
     assert result.output.strip() == expected
+
+
+@pytest.mark.parametrize("multiple_sources", [False, True])
+def test_query_input_locale(runner, tmp_path, sample_csv, multiple_sources):
+    cities = tmp_path / "cities.csv"
+    cities.write_text("city,pessoas\nA,169.511\nB,2.345\n", encoding="utf-8")
+    sources = [str(sample_csv), str(cities)] if multiple_sources else [str(cities)]
+    query = "SELECT pessoas FROM table{} ORDER BY pessoas".format(len(sources))
+    output = tmp_path / "result.csv"
+    locale_name = "ptb_bra" if platform.system() == "Windows" else "pt_BR.UTF-8"
+
+    result = runner.invoke(
+        cli,
+        ["query", "--input-locale", locale_name, "--samples", "1", "--output", str(output), query] + sources,
+        catch_exceptions=False,
+    )
+    assert result.exit_code == 0
+    assert read_csv(output) == [{"pessoas": "2345"}, {"pessoas": "169511"}]
 
 
 def test_schema_txt(runner, sample_csv, tmp_path):
