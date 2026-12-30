@@ -288,3 +288,51 @@ class PluginPostgreSQLTestCase(utils.RowsTestMixIn, unittest.TestCase):
         assert table[0].field2 == 4
         assert table[1].field1 is None
         assert table[1].field2 == 2
+
+
+class PluginPostgreSQLJSONExportTestCase(unittest.TestCase):
+    """JSON/JSONB values must be sent to PostgreSQL as JSON text (#366).
+
+    These tests mock the connection, so they do not need a running
+    PostgreSQL server.
+    """
+
+    def test_export_to_postgresql_serializes_json_fields(self):
+        import json
+        from collections import OrderedDict
+
+        table = rows.Table(
+            fields=OrderedDict(
+                [
+                    ("id", fields.IntegerField),
+                    ("data", fields.JSONField),
+                ]
+            )
+        )
+        table.append({"id": 1, "data": {"active": True, "name": None}})
+        table.append({"id": 2, "data": [1, True, None]})
+        table.append({"id": 3, "data": None})
+
+        connection = mock.Mock()
+        cursor = connection.cursor.return_value
+        rows.export_to_postgresql(table, connection, table_name="json_export", close_connection=False)
+
+        assert cursor.executemany.call_count == 1
+        exported_rows = [list(row) for row in cursor.executemany.call_args[0][1]]
+        # dict/list must become JSON text (true/null, not True/None and not a
+        # Python dict/list, which psycopg2 cannot adapt / adapts as ARRAY),
+        # while None must stay None so it is stored as SQL NULL.
+        assert exported_rows[0][0] == 1
+        assert json.loads(exported_rows[0][1]) == {"active": True, "name": None}
+        assert "True" not in exported_rows[0][1]
+        assert json.loads(exported_rows[1][1]) == [1, True, None]
+        assert exported_rows[2] == [3, None]
+
+    def test_python_to_postgresql_json_edge_cases(self):
+        from rows.plugins.plugin_postgresql import _python_to_postgresql
+
+        convert_row = _python_to_postgresql([fields.JSONField])
+        # Already-serialized JSON text must not be double-encoded.
+        assert convert_row(('{"a": 1}',)) == ['{"a": 1}']
+        assert convert_row((True,)) == ["true"]
+        assert convert_row((None,)) == [None]
