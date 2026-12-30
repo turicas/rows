@@ -294,7 +294,10 @@ class PluginPostgreSQLJSONExportTestCase(unittest.TestCase):
     """JSON/JSONB values must be sent to PostgreSQL as JSON text (#366).
 
     These tests mock the connection, so they do not need a running
-    PostgreSQL server.
+    PostgreSQL server: they only verify the values handed to
+    `cursor.executemany`, not that a real PostgreSQL accepts/stores them
+    as JSONB or that psycopg2 adapts them (the DB-backed tests above are
+    skipped when no test database is configured).
     """
 
     def test_export_to_postgresql_serializes_json_fields(self):
@@ -329,10 +332,51 @@ class PluginPostgreSQLJSONExportTestCase(unittest.TestCase):
         assert exported_rows[2] == [3, None]
 
     def test_python_to_postgresql_json_edge_cases(self):
+        import json
+
         from rows.plugins.plugin_postgresql import _python_to_postgresql
 
         convert_row = _python_to_postgresql([fields.JSONField])
         # Already-serialized JSON text must not be double-encoded.
         assert convert_row(('{"a": 1}',)) == ['{"a": 1}']
+        assert convert_row((b'{"a": 1}',)) == ['{"a": 1}']
         assert convert_row((True,)) == ["true"]
+        # Empty containers are JSON values, not SQL NULL.
+        assert convert_row(([],)) == ["[]"]
+        assert convert_row(({},)) == ["{}"]
+        # Three different things must stay different: None is SQL NULL,
+        # the text "null" is the JSON null, and '"null"' is a JSON string.
         assert convert_row((None,)) == [None]
+        assert convert_row(("null",)) == ["null"]
+        assert convert_row((b"null",)) == ["null"]
+        assert convert_row(('"null"',)) == ['"null"']
+        assert json.loads(convert_row(('"null"',))[0]) == "null"
+        # Non-ASCII text is escaped (ensure_ascii, as in
+        # `JSONField.serialize`), which is valid JSON and round-trips.
+        converted = convert_row(({"nome": "ação coração"},))[0]
+        assert "\\u00e7" in converted
+        assert json.loads(converted) == {"nome": "ação coração"}
+        assert json.loads(convert_row((["maçã"],))[0]) == ["maçã"]
+
+    def test_python_to_postgresql_json_non_json_types(self):
+        import datetime
+        import decimal
+        import uuid
+
+        from rows.plugins.plugin_postgresql import _python_to_postgresql
+
+        convert_row = _python_to_postgresql([fields.JSONField])
+        # Types `json.dumps` cannot represent must fail loudly instead of
+        # being silently converted (e.g. via `default=str`).
+        for value in (
+            {"date": datetime.date(2026, 1, 2)},
+            {"value": decimal.Decimal("1.10")},
+            [{"id": uuid.UUID(int=1)}],
+        ):
+            with self.assertRaises(TypeError):
+                convert_row((value,))
+        # NaN/Infinity are not valid JSON and PostgreSQL would reject the
+        # text `json.dumps` emits by default, so they must fail here.
+        for value in ({"value": float("nan")}, [float("inf")], float("-inf")):
+            with self.assertRaises(ValueError):
+                convert_row((value,))

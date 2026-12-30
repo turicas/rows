@@ -14,6 +14,7 @@ from __future__ import unicode_literals
 
 import csv
 import io
+import json
 import subprocess
 from pathlib import Path
 
@@ -240,7 +241,12 @@ def _python_to_postgresql(field_types):
             elif isinstance(value, BINARY_TYPE):
                 return value.decode("utf-8")
             else:
-                return fields.JSONField.serialize(value)
+                # `allow_nan=False`: the default would emit `NaN`/`Infinity`,
+                # which are not valid JSON and PostgreSQL rejects them, so
+                # fail here with a clear error instead. Other non-JSON types
+                # (date, Decimal, UUID, ...) raise `TypeError`, exactly as
+                # `JSONField.serialize` (`json.dumps`) does elsewhere.
+                return json.dumps(value, allow_nan=False)
 
         else:  # don't know this field
             return field_type.serialize(value)
