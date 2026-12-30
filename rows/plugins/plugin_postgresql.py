@@ -14,6 +14,7 @@ from __future__ import unicode_literals
 
 import csv
 import io
+import json
 import subprocess
 from pathlib import Path
 
@@ -226,9 +227,26 @@ def _python_to_postgresql(field_types):
             fields.IntegerField,
             fields.PercentField,
             fields.TextField,
-            fields.JSONField,
         ):
             return value
+
+        elif field_type is fields.JSONField:
+            # PostgreSQL expects JSON text: passing the Python dict/list
+            # through would make psycopg2 fail to adapt a dict (and adapt a
+            # list as an ARRAY literal). Keep None as SQL NULL (instead of
+            # the JSON 'null' `JSONField.serialize` would produce) and pass
+            # already-serialized JSON text through unchanged.
+            if value is None or isinstance(value, TEXT_TYPE):
+                return value
+            elif isinstance(value, BINARY_TYPE):
+                return value.decode("utf-8")
+            else:
+                # `allow_nan=False`: the default would emit `NaN`/`Infinity`,
+                # which are not valid JSON and PostgreSQL rejects them, so
+                # fail here with a clear error instead. Other non-JSON types
+                # (date, Decimal, UUID, ...) raise `TypeError`, exactly as
+                # `JSONField.serialize` (`json.dumps`) does elsewhere.
+                return json.dumps(value, allow_nan=False)
 
         else:  # don't know this field
             return field_type.serialize(value)
