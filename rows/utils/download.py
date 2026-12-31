@@ -31,6 +31,12 @@ else:
 
 
 class Download(object):
+    """A single file to be downloaded.
+
+    `url` is stored as given. `filename`, when given, is the name (or relative
+    path) to save the file as, converted to a `pathlib.Path` unless it already
+    is one; when `None`, the downloader decides the saved name.
+    """
     def __init__(self, url, filename=None):
         self.url = url  # str
         self.filename = filename  # Path
@@ -39,6 +45,16 @@ class Download(object):
 
 
 class Downloader(object):
+    """Base class for downloaders driven by an external command.
+
+    Concrete subclasses (such as `WgetDownloader` and
+    `Aria2cDownloader`) set `name` and `version_command` and build
+    the command line for each queued `Download`. Instantiating a
+    downloader whose command cannot be found raises `NotFoundError`
+    (`FileNotFoundError` on Python 3). `path`, when given, is
+    converted to a `pathlib.Path`; the remaining options are stored
+    for subclasses to translate into command-line flags.
+    """
     name = None
     version_command = None
 
@@ -73,6 +89,12 @@ class Downloader(object):
 
     @property
     def user_agent(self):
+        """User-Agent string sent with download requests.
+
+        When no `user_agent` was given to the constructor, one is built from
+        the rows version, the downloader `name` and the command's version,
+        and then cached.
+        """
         if self._user_agent is None:
             # TODO: implement
             self._user_agent = "python/rows-{} ({} {})".format(rows_version, self.name, type(self).get_version())
@@ -80,6 +102,12 @@ class Downloader(object):
 
     @classmethod
     def subclasses(cls, available_only=False):
+        """Return a dict mapping downloader names to downloader classes.
+
+        All subclasses are included, recursively. With `available_only=True`,
+        only subclasses whose external command is found (see `get_version`)
+        are kept.
+        """
         all_classes = {class_.name: class_ for class_ in list_subclasses(cls)}
         if available_only:
             all_classes = {name: class_ for name, class_ in all_classes.items() if class_.get_version() is not None}
@@ -87,6 +115,12 @@ class Downloader(object):
 
     @classmethod
     def get_version(cls):
+        """Return the external command's version, or `None` if not found.
+
+        The subclass's `version_command` is run and the first version-like
+        token of its first output line is extracted. The result is cached
+        on the class.
+        """
         if not hasattr(cls, "_version"):
             try:
                 process = subprocess.Popen(
@@ -126,6 +160,12 @@ class Downloader(object):
         return save_path, filename
 
     def add(self, download):
+        """Queue a `Download` to be fetched when `run` is called.
+
+        A download whose URL was already queued is ignored. The destination
+        directory is recorded so `run` can create it, and building the actual
+        command is left to the subclass.
+        """
         url = download.url
         if url in self._urls:
             return
@@ -150,6 +190,11 @@ class Downloader(object):
         raise NotImplementedError()
 
     def run(self):
+        """Create the destination directories and run every queued command.
+
+        Commands are executed in the order they were queued, and `cleanup`
+        is called afterwards. Command exit codes are not checked.
+        """
         for path in self.directories:
             if not path.exists():
                 path.mkdir(parents=True)
@@ -158,6 +203,11 @@ class Downloader(object):
         self.cleanup()
 
     def cleanup(self):
+        """Hook called at the end of `run`.
+
+        Does nothing in the base class; subclasses override it to remove
+        temporary files created while building commands.
+        """
         pass
 
 
