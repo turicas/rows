@@ -24,8 +24,30 @@ PYTHON_VERSION = (sys.version_info.major, sys.version_info.minor, sys.version_in
 PYTHON_IMPLEMENTATION = platform.python_implementation()
 
 if PYTHON_VERSION < (3, 0, 0):
+    import datetime
+
     TEXT_TYPE = unicode  # noqa
     BINARY_TYPE = str
+
+    class timezone(datetime.tzinfo):
+        """Fixed UTC offset for Python 2, which has no datetime.timezone."""
+
+        def __init__(self, offset):
+            if offset.microseconds or offset.seconds % 60:
+                raise ValueError("Offset must be a whole number of minutes")
+            self.offset = offset
+
+        def utcoffset(self, dt):
+            return self.offset
+
+        def dst(self, dt):
+            return datetime.timedelta(0)
+
+        def tzname(self, dt):
+            return None
+
+        def __getinitargs__(self):
+            return (self.offset,)
 
     def lru_cache(user_func):
         # Actually NOT LRU, just a dummy cache for Python 2. This is only used in this module.
@@ -44,6 +66,7 @@ if PYTHON_VERSION < (3, 0, 0):
         return func
 
 else:
+    from datetime import timezone  # noqa
     from functools import lru_cache
 
     TEXT_TYPE = str

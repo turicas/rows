@@ -231,7 +231,6 @@ class FieldsTestCase(unittest.TestCase):
             fields.DateField.deserialize(serialized.encode("utf-8"))
 
     def test_DatetimeField(self):
-        # TODO: test timezone-aware datetime.date
         serialized = "2015-05-27T01:02:03"
         assert fields.DatetimeField.TYPE == (datetime.datetime,)
         deserialized = fields.DatetimeField.deserialize(serialized)
@@ -253,6 +252,52 @@ class FieldsTestCase(unittest.TestCase):
             fields.DatetimeField.deserialize("Álvaro")
         with self.assertRaises(ValueError):
             fields.DatetimeField.deserialize(serialized.encode("utf-8"))
+
+    def test_DatetimeField_isoformat_round_trip(self):
+        for text, minutes in (
+            ("2015-05-27T01:02:03-03:00", -180),
+            ("2015-05-27T01:02:03.000001+05:45", 345),
+            ("2015-05-27T01:02:03.987654-00:30", -30),
+            ("2015-05-27T01:02:03+00:00", 0),
+        ):
+            value = fields.DatetimeField.deserialize(text)
+            assert value.utcoffset() == datetime.timedelta(minutes=minutes)
+            assert fields.DatetimeField.serialize(value) == text
+
+        utc = fields.DatetimeField.deserialize("2015-05-27 01:02:03.7Z")
+        assert utc.utcoffset() == datetime.timedelta(0)
+        assert utc.microsecond == 700000
+        naive = datetime.datetime(2015, 5, 27, 1, 2, 3, 4500)
+        assert fields.DatetimeField.deserialize(fields.DatetimeField.serialize(naive)) == naive
+
+    def test_DatetimeField_invalid_isoformat(self):
+        for suffix in ("+24:00", "-01:60", "+01:02:60", "+03", "Z-03:00", ".", ".1234567", "+03:00extra"):
+            with self.assertRaises(ValueError):
+                fields.DatetimeField.deserialize("2015-05-27T01:02:03" + suffix)
+
+    def test_DatetimeField_preserves_offsets_for_equal_instants(self):
+        first = fields.DatetimeField.deserialize("2015-05-27T01:02:03-03:00")
+        second = fields.DatetimeField.deserialize("2015-05-27T04:02:03Z")
+        assert first == second
+        table = rows.Table(fields={"when": fields.DatetimeField})
+        table.append({"when": first})
+        table.append({"when": second})
+        assert [row.when.isoformat() for row in table] == [first.isoformat(), second.isoformat()]
+
+    def test_DatetimeField_inference_keeps_extended_values_as_text(self):
+        for suffix in (".000000", ".123", "Z", "+02:00"):
+            text = "2015-05-27T01:02:03" + suffix
+            assert fields.identify_type(text) is fields.TextField
+            detector = fields.TypeDetector(["when"])
+            detector.process_row([text])
+            assert detector.fields["when"] is fields.TextField
+
+    @unittest.skipUnless(fields.PYTHON_VERSION >= (3, 7), "sub-minute UTC offsets require Python 3.7")
+    def test_DatetimeField_subminute_offset(self):
+        text = "2015-05-27T01:02:03-00:00:15.000001"
+        value = fields.DatetimeField.deserialize(text)
+        assert value.utcoffset() == -datetime.timedelta(seconds=15, microseconds=1)
+        assert fields.DatetimeField.serialize(value) == text
 
     def test_EmailField(self):
         # TODO: accept spaces also
