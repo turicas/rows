@@ -214,6 +214,17 @@ are:
 - `samples`: number of sample rows to use on field type autodetect algorithm.
   Default: `None` (use all rows).
 
+Automatic detection keeps timestamps with a UTC offset or fractional seconds
+as text. To read values such as `2020-10-25T01:30:00.123456-03:00` as Python
+datetimes, specify the field type.
+
+```python
+events = rows.import_from_csv("events.csv", force_types={"when": rows.fields.DatetimeField})
+```
+
+`DatetimeField` keeps the numeric offset (`Z` means UTC). It leaves timestamps
+without an offset unchanged and does not assume a local time zone.
+
 
 ## Exporting Data
 

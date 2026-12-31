@@ -22,7 +22,7 @@ from base64 import b64decode, b64encode
 from decimal import Decimal, InvalidOperation
 from unicodedata import normalize
 
-from rows.compat import BINARY_TYPE, ORDERED_DICT, PYTHON_KEYWORDS_LOWER, PYTHON_VERSION, TEXT_TYPE
+from rows.compat import BINARY_TYPE, ORDERED_DICT, PYTHON_KEYWORDS_LOWER, PYTHON_VERSION, TEXT_TYPE, timezone
 
 # Order matters here
 __all__ = [
@@ -69,7 +69,10 @@ def cached_type_deserialize(type_, value, true_behavior=True):
 
     global _deserialization_cache
 
-    should_cache = isinstance(value, _cacheable_types)
+    # Equal instants with different UTC offsets hash alike but must keep their own local times.
+    should_cache = isinstance(value, _cacheable_types) and not (
+        isinstance(value, datetime.datetime) and value.tzinfo is not None
+    )
     cache_key = hash((type_, type(value), value, SHOULD_NOT_USE_LOCALE or getlocale())) if should_cache else None
     if not should_cache or cache_key not in _deserialization_cache:
         try:
@@ -437,7 +440,11 @@ class DatetimeField(Field):
     """
 
     TYPE = (datetime.datetime,)
-    DATETIME_REGEXP = re.compile("^([0-9]{4})-([0-9]{2})-([0-9]{2})[ T]" "([0-9]{2}):([0-9]{2}):([0-9]{2})$")
+    DATETIME_REGEXP = re.compile(
+        r"^([0-9]{4})-([0-9]{2})-([0-9]{2})[ T]([0-9]{2}):([0-9]{2}):([0-9]{2})"
+        r"(?:\.([0-9]{1,6}))?"
+        r"(?:(Z)|([+-])([01][0-9]|2[0-3]):([0-5][0-9])(?::([0-5][0-9])(?:\.([0-9]{1,6}))?)?)?\Z"
+    )
 
     @classmethod
     def serialize(cls, value, *args, **kwargs):
@@ -453,12 +460,23 @@ class DatetimeField(Field):
         elif is_null(value):
             return None
         value = as_string(value)
-        # TODO: may use iso8601
-        groups = cls.DATETIME_REGEXP.findall(value)
-        if not groups:
+        match = cls.DATETIME_REGEXP.match(value)
+        if not match:
             value_error(value, cls)
-        else:
-            return datetime.datetime(*[int(x) for x in groups[0]])
+        parts = match.groups()
+        fraction, utc, sign, hours, minutes, seconds, subsecond = parts[6:]
+        tzinfo = None
+        if utc or sign:
+            offset = datetime.timedelta(
+                hours=int(hours or 0),
+                minutes=int(minutes or 0),
+                seconds=int(seconds or 0),
+                microseconds=int((subsecond or "").ljust(6, "0")),
+            )
+            tzinfo = timezone(-offset if sign == "-" else offset)
+        return datetime.datetime(
+            *[int(part) for part in parts[:6]], microsecond=int((fraction or "").ljust(6, "0")), tzinfo=tzinfo
+        )
 
 
 class TextField(Field):
@@ -667,6 +685,17 @@ def _unique_list_values(values):
     return result
 
 
+def _matches_type(type_, value):
+    result = cached_type_deserialize(type_, value, true_behavior=False)
+    if result is _deserialization_error:
+        return False
+    # Keep offset and fractional timestamps as text unless explicitly typed. Inferred datetime
+    # columns can be exported to formats that only support naive, whole-second timestamps.
+    if type_ is DatetimeField and isinstance(value, TEXT_TYPE) and result is not None:
+        return result.tzinfo is None and "." not in value
+    return True
+
+
 class TypeDetector(object):
     """Detect data types based on a list of Field classes"""
 
@@ -694,7 +723,7 @@ class TypeDetector(object):
             for type_ in self._possible_types[index][:]:
                 if self._is_empty[index] and not is_null(value):
                     self._is_empty[index] = False
-                if cached_type_deserialize(type_, value, true_behavior=False) is _deserialization_error:
+                if not _matches_type(type_, value):
                     self._possible_types[index].remove(type_)
 
     # TODO: create two kinds of `feed`: by row and by column (some formats will have it by column)
@@ -715,10 +744,7 @@ class TypeDetector(object):
                 if is_empty[col_index] and any(not is_null(value) for value in col_values):
                     is_empty[col_index] = False
                 for type_ in possible_types[col_index][:]:
-                    if any(
-                        cached_type_deserialize(type_, value, true_behavior=False) is _deserialization_error
-                        for value in col_values
-                    ):
+                    if any(not _matches_type(type_, value) for value in col_values):
                         possible_types[col_index].remove(type_)
             data = data[batch_size:]
 

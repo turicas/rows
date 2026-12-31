@@ -51,6 +51,19 @@ class PluginCsvTestCase(utils.RowsTestMixIn, unittest.TestCase):
         "source": Source(uri=filename, plugin_name=plugin_name, encoding=encoding),
     }
 
+    def test_explicit_datetime_offsets(self):
+        data = b"when,id\r\n2020-10-25T01:30:00.123456+01:00,1\r\n2020-10-25T01:30:00+00:00,2\r\n"
+        inferred = rows.import_from_csv(io.BytesIO(data), dialect=csv.excel)
+        assert inferred.fields["when"] is rows.fields.TextField
+
+        table = rows.import_from_csv(
+            io.BytesIO(data), dialect=csv.excel, force_types={"when": rows.fields.DatetimeField}
+        )
+        assert [row.when.isoformat() for row in table] == [
+            "2020-10-25T01:30:00.123456+01:00",
+            "2020-10-25T01:30:00+00:00",
+        ]
+
     def test_imports(self):
         # The order must be this one to force loading the lazy module (first the real function, then the alias)
         assert rows.plugins.plugin_csv.import_from_csv is rows.import_from_csv
