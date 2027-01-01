@@ -26,6 +26,17 @@ else:
 
 
 class Table(MutableSequence):
+    """Tabular data with typed fields, created in one of four modes.
+
+    ``fields`` maps field names to field types (for example
+    ``fields.TextField``); names are slugged into unique identifiers.
+    ``meta`` is an optional metadata mapping, copied onto the table.
+    ``data`` is an optional iterable of rows: positional tuples for
+    the ``eager`` (default), ``incremental`` and ``stream`` modes,
+    and dicts for ``flexible`` mode. Values are deserialized through
+    the field types, and rows are yielded as namedtuples. An unknown
+    ``mode`` raises ``ValueError``.
+    """
 
     def __new__(cls, *args, **kwargs):
         if cls is not Table:
@@ -142,14 +153,30 @@ class Table(MutableSequence):
 
     @classmethod
     def copy(cls, table, data):
+        """Return a new table with ``table``'s fields, meta and mode.
+
+        ``data`` becomes the new table's stored rows as-is (already
+        deserialized tuples), without re-reading the original data
+        source.
+        """
         table = cls(fields=table.fields, meta=table.meta, mode=table.mode)
         table._rows = list(data)  # TODO: verify data?
         return table
 
     def head(self, n=10):
+        """Return a copy holding only the first ``n`` rows.
+
+        The original table is unchanged; if it holds fewer than
+        ``n`` rows, all of them are returned.
+        """
         return Table.copy(self, self._rows[:n])
 
     def tail(self, n=10):
+        """Return a copy holding only the last ``n`` rows, in order.
+
+        The original table is unchanged; if it holds fewer than
+        ``n`` rows, all of them are returned.
+        """
         return Table.copy(self, self._rows[-n:])
 
     def _serialize_to_dict(self, row):
@@ -192,14 +219,21 @@ class Table(MutableSequence):
 
     @property
     def mode(self):
+        """Name of this table's mode.
+
+        One of ``eager``, ``incremental``, ``stream`` or
+        ``flexible``.
+        """
         return self._mode
 
     @property
     def field_names(self):
+        """Field names in column order."""
         return list(self.fields.keys())
 
     @property
     def field_types(self):
+        """Field types in column order, aligned with ``field_names``."""
         return list(self.fields.values())
 
     @property
@@ -255,6 +289,12 @@ class Table(MutableSequence):
             return table
 
     def order_by(self, key):
+        """Sort the stored rows in place by ``key``, returning ``None``.
+
+        Prefix ``key`` with ``-`` for descending order (for example
+        ``-age``). Only one field can be sorted by, and an unknown
+        field raises ``ValueError``.
+        """
         # TODO: overwrite for each table type
         # TODO: implement locale
         # TODO: implement for more than one key
@@ -271,6 +311,13 @@ class Table(MutableSequence):
         self._rows.sort(key=itemgetter(key_index), reverse=reverse)
 
     def export(self, field_names=None):
+        """Yield rows as plain tuples, in ``field_names`` order.
+
+        With no ``field_names``, all fields are yielded in column
+        order. Passing a subset or a different order selects or
+        reorders columns; the values are the deserialized values,
+        not serialized strings.
+        """
         table_field_names = list(self.field_names)
         field_names = table_field_names if field_names is None else list(field_names)
         if table_field_names == field_names:  # Yield directly the stored rows
@@ -293,6 +340,12 @@ class Table(MutableSequence):
 
 
 class EagerTable(Table):
+    """Table that reads all of ``data`` into memory at creation.
+
+    Rows can then be indexed, sliced, replaced, deleted and
+    appended to; indexing by field name returns that column as a
+    list.
+    """
     def __init__(self, *args, **kwargs):
         super(EagerTable, self).__init__(*args, **kwargs)
 
@@ -357,6 +410,15 @@ class EagerTable(Table):
 
 
 class IncrementalTable(Table):
+    """Table that reads ``data`` lazily and caches rows as they arrive.
+
+    Iteration and indexing pull only the rows needed from the
+    source; once read, rows stay cached, so the table can be
+    iterated again. Operations that need every row (such as
+    ``len()``) read the rest of the source first. Rows appended
+    before the source is exhausted are yielded after the source
+    rows.
+    """
     def __init__(self, *args, **kwargs):
         super(IncrementalTable, self).__init__(*args, **kwargs)
 
@@ -494,6 +556,13 @@ class IncrementalTable(Table):
 
 
 class StreamTable(Table):
+    """Table that yields rows from ``data`` without storing them.
+
+    The source is consumed as the table is iterated and cannot be
+    rewound, so length, indexing, item assignment and deletion,
+    and appending, extending or inserting rows all raise
+    ``TypeError``.
+    """
     def __init__(self, *args, **kwargs):
         super(StreamTable, self).__init__(*args, **kwargs)
 
@@ -538,6 +607,12 @@ class StreamTable(Table):
 
 
 class FlexibleTable(EagerTable):
+    """Eager table whose fields are learned from dict rows.
+
+    ``fields`` may be empty; when a row contains a field name not
+    seen before, it is added (with its type identified from the
+    value), and rows missing a field yield ``None`` for it.
+    """
     def __init__(self, *args, **kwargs):
         kwargs["fields"] = kwargs.get("fields") or {}
         super(FlexibleTable, self).__init__(*args, **kwargs)
